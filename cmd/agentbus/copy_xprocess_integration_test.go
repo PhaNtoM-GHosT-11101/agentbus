@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/staysup/agentbus/event"
+	"github.com/staysup/agentbus/isolation"
 	"github.com/staysup/agentbus/testwait"
 )
 
@@ -32,9 +33,13 @@ type copyRunner struct {
 // useFullCopy keeps up and runner outside a Linux user namespace so tests
 // that require the full-copy backend (Update, Discard, enclosing-repo ignore
 // rules, or inspecting copies outside the runner's mount namespace) do not run
-// on overlay.
+// on overlay, and skips when the process can already mount an overlay without
+// entering a user namespace (root or inherited mount capabilities).
 func useFullCopy(t *testing.T) {
 	t.Helper()
+	if isolation.OverlayWhy(t.TempDir()) == "" {
+		t.Skip("runner can mount overlay outside a user namespace")
+	}
 	t.Setenv("AGENTBUS_USERNS", "off")
 }
 
