@@ -18,6 +18,7 @@ import (
 // update's result, a discard's dropped turns, and a discard the runner could
 // not do, as workspace.failed with why.
 func TestXProcWorkspaceActionsAnswerAtOnce(t *testing.T) {
+	useFullCopy(t)
 	folder := t.TempDir()
 	if err := os.WriteFile(filepath.Join(folder, "a.txt"), []byte("base\n"), 0o644); err != nil {
 		t.Fatal(err)

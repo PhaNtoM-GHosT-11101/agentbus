@@ -36,6 +36,7 @@ func claudeMain(prompt string, steps ...string) string {
 }
 
 func TestXProcUpdateDuringATurn(t *testing.T) {
+	useFullCopy(t)
 	dir := t.TempDir()
 	moved, askOut, seenOut := filepath.Join(dir, "moved"), filepath.Join(dir, "ask"), filepath.Join(dir, "seen")
 	// told and taken: the vendor saw the note, and the update's answer.

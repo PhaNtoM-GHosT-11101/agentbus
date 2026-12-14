@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/staysup/agentbus/event"
 )
 
 // askedEnv starts control and a runner of folder, saves a direct lead, a copy
@@ -163,6 +165,7 @@ func TestXProcAskedWorkspaceWithNoChangesIsPutAway(t *testing.T) {
 // discarded, as a person's copy does: the put-away its end queued keeps it.
 // A discard settles it, and the copy then goes.
 func TestXProcAskedWorkspaceWithChangesStays(t *testing.T) {
+	useFullCopy(t)
 	folder := t.TempDir()
 	x, lead, _, _, out := askedEnv(t, folder, "do the work", func(_, w, _ string) string { return w },
 		"ABTEST_FAKE_WRITE=made.txt=worker", "ABTEST_FAKE_WRITE_PROMPT=do the work")
@@ -181,7 +184,7 @@ func TestXProcAskedWorkspaceWithChangesStays(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(folder, "made.txt")); err == nil {
 		t.Fatal("the asked copy agent wrote to the folder")
 	}
-	if e := x.act(ws, "discard", map[string]any{}); e.Kind == "" {
+	if e := x.act(ws, "discard", map[string]any{}); e.Kind != event.WorkspaceDiscarded {
 		t.Fatalf("discard: %+v", e)
 	}
 }
@@ -280,12 +283,15 @@ func TestXProcAskedForkRunsAfterItsSourceIsGone(t *testing.T) {
 			x.closeWorkspace(src)
 		}, "builder"},
 		{"discarded", func(x *xproc, src string) {
-			if e := x.act(src, "discard", map[string]any{}); e.Kind == "" {
+			if e := x.act(src, "discard", map[string]any{}); e.Kind != event.WorkspaceDiscarded {
 				t.Fatalf("discard the builder's work: %+v", e)
 			}
 		}, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			if c.name == "discarded" {
+				useFullCopy(t)
+			}
 			folder := t.TempDir()
 			report := filepath.Join(t.TempDir(), "files.jsonl")
 			x, _, worker, checker, out := askedEnv(t, folder, "look", func(_, _, c string) string { return c },

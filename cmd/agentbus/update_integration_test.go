@@ -49,6 +49,7 @@ func (c *client) updateWith(ws string, body map[string]any) (int, updateAnswer) 
 // merge is clean. The apply, refused before, then writes only the session's
 // work against the folder as it is now.
 func TestUpdateFromFolderCleanThenApply(t *testing.T) {
+	useFullCopy(t)
 	bin, bins := built(t), standInDir(t)
 	home, addr := t.TempDir(), freeAddr(t)
 	p := startProc(t, bin, home, bins, "up", "-listen", addr, "-replay=false")
@@ -99,6 +100,7 @@ func TestUpdateFromFolderCleanThenApply(t *testing.T) {
 // nothing: the update names the file, the copy is untouched, and the apply is
 // still refused.
 func TestUpdateFromFolderConflictChangesNothing(t *testing.T) {
+	useFullCopy(t)
 	bin, bins := built(t), standInDir(t)
 	home, addr := t.TempDir(), freeAddr(t)
 	p := startProc(t, bin, home, bins, "up", "-listen", addr, "-replay=false")
@@ -155,6 +157,7 @@ func (c *client) merge(ws string) (int, updateAnswer) {
 // the markers; once a turn combines it, the apply writes only the session's
 // work with no refusal and no second update.
 func TestMergeLeavesMarkersThenApply(t *testing.T) {
+	useFullCopy(t)
 	bin, bins := built(t), standInDir(t)
 	home, addr := t.TempDir(), freeAddr(t)
 	p := startProc(t, bin, home, bins, "up", "-listen", addr, "-replay=false")

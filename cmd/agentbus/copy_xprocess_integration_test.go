@@ -29,6 +29,15 @@ type copyRunner struct {
 	done chan struct{} // closed when its stderr ends, as it exits
 }
 
+// useFullCopy keeps up and runner outside a Linux user namespace so tests
+// that require the full-copy backend (Update, Discard, enclosing-repo ignore
+// rules, or inspecting copies outside the runner's mount namespace) do not run
+// on overlay.
+func useFullCopy(t *testing.T) {
+	t.Helper()
+	t.Setenv("AGENTBUS_USERNS", "off")
+}
+
 // startCopyRunner signs a runner in to x's control and starts it with folder,
 // as addRunner does, and answers its process and home.
 func (x *xproc) startCopyRunner(t *testing.T, name, folder string) *copyRunner {
@@ -113,6 +122,7 @@ func (x *xproc) turnState(turn string) string {
 // (AGENTBUS_TEST_HOLD_COPY), and the test always stops a copy that is not
 // whole.
 func TestXProcStopWhileTheCopyIsMade(t *testing.T) {
+	useFullCopy(t)
 	// Many files, so the copy is far from whole when it is held. On macOS
 	// one file nobody can read makes clonefile refuse the folder, so it is
 	// copied file by file there too (as on another volume).
