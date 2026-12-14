@@ -1,0 +1,1 @@
+- **Kept finishes on disk** hide credentials before writing to `finishes/`.
