@@ -28,6 +28,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -124,11 +125,33 @@ func withinOf(env []string) []string {
 	return out
 }
 
+var listOverride atomic.Pointer[func() ([]Proc, error)]
+
+// SetLister replaces the source used by List (and Stop). A Linux service
+// running inside its own user namespace installs a callback that queries its
+// host-namespace parent, because /proc/<pid>/environ of host or sibling
+// user-namespace processes fails EACCES from inside CLONE_NEWUSER.
+func SetLister(fn func() ([]Proc, error)) {
+	if fn == nil {
+		listOverride.Store(nil)
+		return
+	}
+	listOverride.Store(&fn)
+}
+
 // List is every running process of this user that carries a tag, but the
 // caller itself. A process that cannot be read (it ended since the listing,
 // or it is not this user's) is left out.
 func List() ([]Proc, error) {
-	ps, err := list()
+	var (
+		ps  []Proc
+		err error
+	)
+	if fn := listOverride.Load(); fn != nil {
+		ps, err = (*fn)()
+	} else {
+		ps, err = list()
+	}
 	if err != nil {
 		return nil, err
 	}

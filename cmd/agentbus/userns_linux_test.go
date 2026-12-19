@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/staysup/agentbus/isolation"
 )
 
@@ -53,5 +55,32 @@ func TestOutsideLine(t *testing.T) {
 	}
 	if got := outsideLine(other, ""); !strings.HasSuffix(got, ": "+other) {
 		t.Fatalf("no advice: %q", got)
+	}
+}
+
+func TestHostProctagRoundTrip(t *testing.T) {
+	t.Parallel()
+	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parentSock := os.NewFile(uintptr(fds[0]), "parent")
+	childSock := os.NewFile(uintptr(fds[1]), "child")
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		serveProctag(parentSock)
+	}()
+	t.Cleanup(func() {
+		childSock.Close()
+		<-done
+		parentSock.Close()
+	})
+	client := newHostProctagClient(childSock)
+	if _, err := client(); err != nil {
+		t.Fatalf("first client() call failed: %v", err)
+	}
+	if _, err := client(); err != nil {
+		t.Fatalf("second client() call failed: %v", err)
 	}
 }

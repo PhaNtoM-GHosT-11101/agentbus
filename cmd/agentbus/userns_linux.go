@@ -18,6 +18,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -29,12 +30,14 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 
 	"golang.org/x/sys/unix"
 
 	"github.com/staysup/agentbus/isolation"
 	"github.com/staysup/agentbus/netjail"
+	"github.com/staysup/agentbus/proctag"
 )
 
 // usernsEnv: "off" keeps the service outside a namespace; the child is
@@ -107,11 +110,19 @@ func usernsStart(logf func(string, ...any)) (int, bool) {
 	if err != nil {
 		return outside("a pipe to the child could not be made")
 	}
+	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		r.Close()
+		w.Close()
+		return outside("a socket to the child could not be made")
+	}
+	parentSock := os.NewFile(uintptr(fds[0]), "userns-proctag-parent")
+	childSock := os.NewFile(uintptr(fds[1]), "userns-proctag-child")
 	cmd := exec.Command("/proc/self/exe", os.Args[1:]...)
 	cmd.Args[0] = os.Args[0]
 	cmd.Env = append(os.Environ(), usernsEnv+"="+usernsChild)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	cmd.ExtraFiles = []*os.File{w} // fd 3: the child's report
+	cmd.ExtraFiles = []*os.File{w, childSock} // fd 3: report, fd 4: proctag proxy
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Cloneflags:                 syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS,
 		UidMappings:                []syscall.SysProcIDMap{{ContainerID: os.Getuid(), HostID: os.Getuid(), Size: 1}},
@@ -128,7 +139,9 @@ func usernsStart(logf func(string, ...any)) (int, bool) {
 	defer signal.Stop(sig)
 	err = cmd.Start()
 	w.Close()
+	childSock.Close()
 	if err != nil {
+		parentSock.Close()
 		r.Close()
 		why := "the namespace could not be made"
 		var errno syscall.Errno
@@ -143,6 +156,7 @@ func usernsStart(logf func(string, ...any)) (int, bool) {
 	line, _ := bufio.NewReader(r).ReadString('\n')
 	r.Close()
 	if line != "ok\n" {
+		parentSock.Close()
 		err := cmd.Wait()
 		if line == "" || err != nil {
 			// The child ended before it could say: a signal, or a crash.
@@ -156,12 +170,14 @@ func usernsStart(logf func(string, ...any)) (int, bool) {
 		}
 		return outside(why)
 	}
+	go serveProctag(parentSock)
 	go func() {
 		for s := range sig {
 			cmd.Process.Signal(s)
 		}
 	}()
 	cmd.Wait()
+	parentSock.Close()
 	return exitCode(cmd), true
 }
 
@@ -191,7 +207,11 @@ func exitCode(cmd *exec.Cmd) int {
 // the service outside.
 func usernsInside(root string, logf func(string, ...any)) (int, bool) {
 	report := os.NewFile(3, "userns-report")
+	// Mark fd 4 close-on-exec immediately so no agent or subprocess ever inherits it.
+	syscall.CloseOnExec(4)
+	hostProctag := os.NewFile(4, "userns-proctag")
 	refuse := func(why string) (int, bool) {
+		hostProctag.Close()
 		fmt.Fprintln(report, why)
 		report.Close()
 		return 0, true
@@ -220,11 +240,65 @@ func usernsInside(root string, logf func(string, ...any)) (int, bool) {
 	if why := isolation.OverlayWhy(workdir); why != "" {
 		return refuse("in the namespace, " + why)
 	}
+	proctag.SetLister(newHostProctagClient(hostProctag))
 	fmt.Fprintln(report, "ok")
 	report.Close()
 	logf("running in its own user and mount namespace as uid %d, so a session's copy is an overlay mount; "+
 		"your own tools reach a copy at /proc/%d/root/<its path>", os.Getuid(), os.Getpid())
 	return 0, false
+}
+
+// proctagReply carries the host-namespace parent's proctag.List result back
+// to the child inside CLONE_NEWUSER.
+type proctagReply struct {
+	Procs []proctag.Proc `json:"procs,omitempty"`
+	Err   string         `json:"err,omitempty"`
+}
+
+// serveProctag answers read-only proctag.List requests from the user-namespace
+// child until the socket closes. Running in the host user namespace lets it
+// read /proc/<pid>/environ of host processes and leftover processes from an
+// earlier runner's user namespace, which fail EACCES inside CLONE_NEWUSER.
+func serveProctag(sock *os.File) {
+	dec := json.NewDecoder(sock)
+	enc := json.NewEncoder(sock)
+	for {
+		var req struct{}
+		if err := dec.Decode(&req); err != nil {
+			return
+		}
+		ps, err := proctag.List()
+		rep := proctagReply{Procs: ps}
+		if err != nil {
+			rep.Err = err.Error()
+		}
+		if err := enc.Encode(rep); err != nil {
+			return
+		}
+	}
+}
+
+// newHostProctagClient returns a serialized proctag.List callback backed by
+// the AF_UNIX socketpair connected to the parent outside CLONE_NEWUSER.
+func newHostProctagClient(sock *os.File) func() ([]proctag.Proc, error) {
+	var mu sync.Mutex
+	enc := json.NewEncoder(sock)
+	dec := json.NewDecoder(sock)
+	return func() ([]proctag.Proc, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if err := enc.Encode(struct{}{}); err != nil {
+			return nil, err
+		}
+		var rep proctagReply
+		if err := dec.Decode(&rep); err != nil {
+			return nil, err
+		}
+		if rep.Err != "" {
+			return nil, errors.New(rep.Err)
+		}
+		return rep.Procs, nil
+	}
 }
 
 // clearAmbient clears the ambient capabilities on every thread, then reads
