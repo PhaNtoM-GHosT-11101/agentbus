@@ -19,9 +19,8 @@ import (
 	"time"
 
 	"github.com/staysup/agentbus/event"
-	"github.com/staysup/agentbus/testwait"
-
 	"github.com/staysup/agentbus/isolation"
+	"github.com/staysup/agentbus/testwait"
 )
 
 // copyRunner is a runner process of a test that needs its process: to stop
@@ -30,6 +29,19 @@ type copyRunner struct {
 	cmd  *exec.Cmd
 	home string
 	done chan struct{} // closed when its stderr ends, as it exits
+}
+
+// useFullCopy keeps up and runner outside a Linux user namespace so tests
+// that require the full-copy backend (Update, Discard, enclosing-repo ignore
+// rules, or inspecting copies outside the runner's mount namespace) do not run
+// on overlay, and skips when the process can already mount an overlay without
+// entering a user namespace (root or inherited mount capabilities).
+func useFullCopy(t *testing.T) {
+	t.Helper()
+	if isolation.OverlayWhy(t.TempDir()) == "" {
+		t.Skip("runner can mount overlay outside a user namespace")
+	}
+	ownEnv(t).Setenv("AGENTBUS_USERNS", "off")
 }
 
 // startCopyRunner signs a runner in to x's control and starts it with folder,
@@ -141,6 +153,7 @@ func TestXProcStopWhileTheCopyIsMade(t *testing.T) {
 	}
 	for _, how := range []string{"stop", "runner stops"} {
 		t.Run(how, func(t *testing.T) {
+			useFullCopy(t)
 			x := &xproc{t: t, bin: agentbusBinary(t), serverHome: t.TempDir()}
 			loginFake(t)
 			addr := x.spawn(t, "server", []string{"server", "-listen", "127.0.0.1:0", "-replay=false"},

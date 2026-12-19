@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/staysup/agentbus/event"
 )
 
 // askedEnv starts control and a runner of folder, saves a direct lead and a
@@ -182,6 +184,7 @@ func TestXProcAskedWorkspaceWithNoChangesIsPutAway(t *testing.T) {
 // A discard settles it, and the copy then goes.
 func TestXProcAskedWorkspaceWithChangesStays(t *testing.T) {
 	t.Parallel()
+	useFullCopy(t)
 	folder := t.TempDir()
 	x, lead, _, out := askedEnv(t, folder, "do the work",
 		"ABTEST_FAKE_WRITE=made.txt=worker", "ABTEST_FAKE_WRITE_PROMPT=do the work")
@@ -200,7 +203,7 @@ func TestXProcAskedWorkspaceWithChangesStays(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(folder, "made.txt")); err == nil {
 		t.Fatal("the asked copy agent wrote to the folder")
 	}
-	if e := x.act(ws, "discard", map[string]any{}); e.Kind == "" {
+	if e := x.act(ws, "discard", map[string]any{}); e.Kind != event.WorkspaceDiscarded {
 		t.Fatalf("discard: %+v", e)
 	}
 }

@@ -50,6 +50,7 @@ func (c *client) updateWith(ws string, body map[string]any) (int, updateAnswer) 
 // work against the folder as it is now.
 func TestUpdateFromFolderCleanThenApply(t *testing.T) {
 	t.Parallel()
+	useFullCopy(t)
 	bin, bins := built(t), standInDir(t)
 	home := t.TempDir()
 	p := startProc(t, bin, home, bins, "up", "-listen", anyPort, "-replay=false")
@@ -101,6 +102,7 @@ func TestUpdateFromFolderCleanThenApply(t *testing.T) {
 // still refused.
 func TestUpdateFromFolderConflictChangesNothing(t *testing.T) {
 	t.Parallel()
+	useFullCopy(t)
 	bin, bins := built(t), standInDir(t)
 	home := t.TempDir()
 	p := startProc(t, bin, home, bins, "up", "-listen", anyPort, "-replay=false")
@@ -159,6 +161,7 @@ func (c *client) merge(ws string) (int, updateAnswer) {
 // work with no refusal and no second update.
 func TestMergeLeavesMarkersThenApply(t *testing.T) {
 	t.Parallel()
+	useFullCopy(t)
 	bin, bins := built(t), standInDir(t)
 	home := t.TempDir()
 	p := startProc(t, bin, home, bins, "up", "-listen", anyPort, "-replay=false")

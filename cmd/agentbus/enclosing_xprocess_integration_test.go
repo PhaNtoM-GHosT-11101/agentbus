@@ -18,6 +18,7 @@ import (
 // and the apply left the Dockerfile as it was and wrote the .pyc.
 func TestXProcFolderInsideRepoApplies(t *testing.T) {
 	t.Parallel()
+	useFullCopy(t)
 	mono := t.TempDir()
 	gitRun(t, mono, "init", "-q")
 	for p, c := range map[string]string{

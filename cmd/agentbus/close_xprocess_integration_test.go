@@ -18,6 +18,9 @@ func TestXProcCloseRebuildPreservesBase(t *testing.T) {
 	t.Parallel()
 	for _, prior := range []string{"apply", "update"} {
 		t.Run(prior, func(t *testing.T) {
+			if prior == "update" {
+				useFullCopy(t)
+			}
 			folder := t.TempDir()
 			if err := os.WriteFile(filepath.Join(folder, "a.txt"), []byte("base\n"), 0o644); err != nil {
 				t.Fatal(err)

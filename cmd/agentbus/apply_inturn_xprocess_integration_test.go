@@ -43,6 +43,9 @@ func TestApplyDuringATurnWithoutAnUpdate(t *testing.T) {
 }
 
 func applyDuringATurn(t *testing.T, update bool) {
+	if update {
+		useFullCopy(t)
+	}
 	dir := t.TempDir()
 	reached, resume, taken := filepath.Join(dir, "reached"), filepath.Join(dir, "resume"), filepath.Join(dir, "taken")
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
