@@ -533,6 +533,7 @@ func capRunes(s string, max int) (string, bool) {
 // Refusals of an apply. Fixed wording.
 const (
 	applyNotApplicable = "this turn's changes cannot be applied: it did not run in an isolated copy of a folder"
+	applyDiscarded     = "this turn's changes were discarded, so there is nothing to apply"
 	applyNotEnded      = "this turn has not ended; apply it once it has"
 	applyNeverStarted  = "this turn ended before it started, so it has no changes to apply"
 	applySessionClosed = "this turn's session was closed, so its copy and checkpoints are gone"
@@ -546,7 +547,7 @@ const (
 // POST /api/v0/workspaces/<id>/apply: put the turn's changes into the person's
 // folder, through the runner that holds its session.
 // whyNotApplicable says why turn id's changes cannot be applied: it has not
-// ended, it never started, or it did not run in a copy.
+// ended, it never started, its changes were discarded, or it did not run in a copy.
 func (a *API) whyNotApplicable(id string) string {
 	j, err := a.cfg.Queue.JobByTurn(queue.DefaultTeam, id)
 	switch {
@@ -555,8 +556,18 @@ func (a *API) whyNotApplicable(id string) string {
 		return applyNotEnded
 	case !started(j):
 		return applyNeverStarted
+	case a.turnDiscarded(j.Session, id):
+		return applyDiscarded
 	}
 	return applyNotApplicable
+}
+
+func (a *API) turnDiscarded(session, turn string) bool {
+	if a.cfg.Store == nil {
+		return false
+	}
+	list, err := a.cfg.Store.Turns(store.TurnQuery{Session: session, Turn: turn, Limit: 1})
+	return err == nil && len(list.Turns) == 1 && list.Turns[0].Discarded
 }
 
 // awaitEnd waits for job to end, up to TurnWait. It answers the job as it

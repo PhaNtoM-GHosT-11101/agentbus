@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/staysup/agentbus/event"
+	"github.com/staysup/agentbus/ids"
+	"github.com/staysup/agentbus/queue"
 	"github.com/staysup/agentbus/workspace"
 )
 
@@ -187,5 +189,68 @@ func TestTurnDiffSaysDiscardedAsTheTurnDoes(t *testing.T) {
 			t.Errorf("turn %s in %s: GET /turns says discarded %v, its diff %v; want %v on both",
 				c.turn, c.session, one.Turn.Discarded, got, c.want)
 		}
+	}
+}
+
+func TestWhyNotApplicableDiscarded(t *testing.T) {
+	t.Parallel()
+	e, q := onEnv(t)
+	now := time.Now().UTC()
+	ws := ids.WorkspaceID("ws_disc")
+	s := ids.SessionID("s_disc")
+	r, err := q.RegisterRunner(queue.DefaultTeam, "r", nil, queue.HashToken(queue.NewID("tok_")), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mkEndedTurn := func() queue.Job {
+		j, _, err := q.Create(queue.DefaultTeam, queue.KindTurn, "", queue.Spec{
+			Harness: "claude", Session: s, Workspace: ws, Prompt: "edit",
+		}, queue.Links{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		taken, at, ok, _, err := q.Take(r.ID, 30*time.Second, queue.LaneInteractive)
+		if err != nil || !ok || taken.ID != j.ID {
+			t.Fatalf("take %s: ok=%v err=%v", j.ID, ok, err)
+		}
+		if _, _, err := q.Start(r.ID, at.ID, at.Number, 30*time.Second); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := q.AddEvents(r.ID, at.ID, at.Number, 1, []queue.AttemptEvent{{
+			Seq: 1, Time: now, Kind: "turn.created",
+			Data: json.RawMessage(`{"session":"` + j.Session + `","turn":"` + j.Turn + `"}`),
+		}}); err != nil {
+			t.Fatal(err)
+		}
+		ended, err := q.End(r.ID, at.ID, at.Number, queue.Finish{
+			Status: queue.Finished, Session: j.Session,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ended
+	}
+	discJob := mkEndedTurn()
+	directJob := mkEndedTurn()
+	q.ReadAppliedWith(e.store.Applied)
+	sb := true
+
+	for _, ev := range []event.Event{
+		{ID: "evt_ws_created", Kind: event.WorkspaceCreated, Time: now, Workspace: string(ws), FolderRef: "fld_0123456789abcdef", Machine: "con_aaaaaaaaaaaaaaaa", Sandbox: &sb},
+		{ID: "evt_ts_disc", Kind: event.TurnStarted, Time: now, Session: discJob.Session, Workspace: string(ws), Turn: discJob.Turn, Text: "edit"},
+		{ID: "evt_ts_direct", Kind: event.TurnStarted, Time: now, Session: directJob.Session, Workspace: string(ws), Turn: directJob.Turn, Text: "edit"},
+		{ID: "evt_ws_disc", Kind: event.WorkspaceDiscarded, Time: now, Workspace: string(ws), Discarded: &event.Discarded{DroppedTurns: []string{discJob.Turn}}},
+	} {
+		if _, _, err := e.store.Append(ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if code, out := callAs(t, e, token, "POST", "/api/v0/workspaces/"+string(ws)+"/apply", `{"turn":"`+discJob.Turn+`"}`); code != http.StatusBadRequest || !strings.Contains(out, applyDiscarded) {
+		t.Errorf("POST apply discarded turn: %d %s, want 400 containing %q", code, out, applyDiscarded)
+	}
+	if code, out := callAs(t, e, token, "POST", "/api/v0/workspaces/"+string(ws)+"/apply", `{"turn":"`+directJob.Turn+`"}`); code != http.StatusBadRequest || !strings.Contains(out, applyNotApplicable) {
+		t.Errorf("POST apply non-discarded turn: %d %s, want 400 containing %q", code, out, applyNotApplicable)
 	}
 }
