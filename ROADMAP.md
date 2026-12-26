@@ -2,7 +2,7 @@
 
 The basic direction. Not a dated plan. Each issue sits in a milestone, so you can see what comes first.
 
-## Done: one developer, many agents (up to 0.7.3)
+## Done: one developer, many agents (up to 0.7.4)
 
 - **Any agent, any model.** Claude Code, Codex, Antigravity and OpenCode, and any model through OpenRouter.
 - **Agents work together.** One agent asks another, from any vendor, to answer, build or check its work.
@@ -10,14 +10,12 @@ The basic direction. Not a dated plan. Each issue sits in a milestone, so you ca
   you Apply.
 - **Talk to a busy agent.** A message reaches it while it works.
 - **See everything.** Every model call, a live map of who asked whom, and what each agent, key, session and turn cost.
-- **Each agent has its own key,** and you say what each key may do.
+- **One permission system.** Each agent has its own key, and the key's lines say what it may do, with integrations too.
 - **GitHub without handing out your token.** AgentBus adds it to each call; no agent holds it.
 - **Ready-made agents and integrations,** each saying what it needs.
 
 ## Now: simpler, one release at a time
 
-- **0.7.4, one permission system:** the rules on keys replace modes, approvals and the Settings rules, and cover
-  integrations too.
 - **0.7.5, simpler sessions:** start one without a folder, archive one with all it started, and one guide for agents
   and assistants.
 - **0.7.6, schedules and programs:** agents that start on a timer, and ready-made workflows you can install.

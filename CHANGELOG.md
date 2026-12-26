@@ -9,6 +9,197 @@ Versions 0.2.0, 0.5.3, 0.6.8, 0.6.9 and 0.6.13 were never released. 0.2.0 was
 tagged but shipped as 0.3.0. 0.7.2 was tagged but never published: its work
 ships in 0.7.3.
 
+## 0.7.4 (2026-12-26)
+
+[Release notes](https://github.com/StaysUp/agentbus/releases/tag/v0.7.4)
+
+### Breaking
+
+- **A key decides who uses an integration.** The action is `use` on
+  `Integration::<name>`, such as `Integration::github`. It covers the tools, the
+  HTTP paths and git. A key you have not narrowed uses every integration, as
+  before.
+- **Each call has a level: read, write, send or delete.** The package says which.
+  A push and opening a pull request are `write`. A key that forbids `send` does
+  not list a sending tool, and cannot call one.
+- **An agent you made from Builder, Designer or Reviewer before keeps the lines
+  it had.** New ones may not write through an integration, so they neither push
+  nor open a pull request. To hold an older one to that, add `forbid write` on
+  `Integration::*` to its key.
+- **A key you gave `read` alone no longer pushes.** It still fetches and reads.
+- **No integration call waits for you.** An Allow, Ask or Forbid that named one,
+  such as `tool:github_git_push`, does nothing now. Put a line on the agent's key
+  instead.
+- **A key's tool list has the integrations' tools it may use.** Only a turn's
+  list had them before.
+- **A refused call is an `action.refused`** with the line, the tool and its kind.
+  It was a `tool.refused`.
+- **The record names a tool that a service has and its package does not,** once,
+  as `integration.tool_unoffered`. No agent is offered it.
+- **If you write packages:** `tool:write` is a new kind, for a tool that makes or
+  changes something and does not post in public. The policy presets `builder` and
+  `poster` name an integration now, and `poster`'s input is `integration`.
+- **An agent's mode only says where its edits land:** in your folder, or in a
+  copy. What the agent may do is up to the lines on its key.
+- **A new Copy agent gets two lines on its key:** `forbid permissions` and
+  `forbid applyWorkspace`. The reply to the create shows them in `policy`. If you
+  send your own `policy`, or the package has one, the key gets only that. Add the
+  two lines to it if you want them.
+- **Changing an agent from Direct to Copy adds the two lines.** Changing it back
+  takes none off. The reply says so.
+- **A Copy agent can now read, stop and rename other sessions,** and remove their
+  triggers. Before, it could only do that to its own work. To stop it, write a
+  line, such as `{"forbid": [{"action": "stopTurn"}]}`. It still updates,
+  discards and closes only its own copies.
+- **A Direct agent can now apply any copy,** not only the ones its own session
+  made. To stop it, write `{"forbid": [{"action": "applyWorkspace"}]}`.
+- **An asked agent keeps its full key in a copy.** Before, a Direct agent asked
+  by a Copy agent lost its permissions in the copy. Now it does not. If a Copy
+  agent should not ask it, forbid `startTurn` on it.
+- **A list with no `session` now holds every session the agent may read,** for a
+  turn in a copy too. This holds for `GET /api/v0/turns` and `GET /api/v0/events`.
+- **No tool call waits for you.** A call runs or is refused at once. Approvals
+  are gone: `GET /api/v0/approvals` and `POST /api/v0/approvals/{id}` answer
+  404, and a turn is never `waiting-for-approval`. To see something before it
+  goes out, let the agent end its turn with a draft, and ask an agent that may
+  send it.
+- **The rules list is gone.** Allow, Ask and Forbid in Settings decide nothing
+  now, and their routes, `/api/v0/settings/permissions`, answer 404. Rules you
+  stored stop applying. The upgrade prints them once. If you had any, write the
+  limit as a line on the agent's key:
+  `{"forbid": [{"action": "startTurn", "on": "Agent::**"}]}`.
+- **AgentBus reads no shell command.** A Forbid on `git push`, say, has no
+  successor for a push with your own credentials: the box limits what an agent
+  writes, not what it runs.
+- **Sandbox is gone.** A Sandbox agent, and a Sandbox workspace, is now Copy, in
+  the same wall. A request with `"mode": "sandbox"` gets 400.
+- **In the box each tool's own permission checks are off.** The box is the
+  limit. Before, a Sandbox turn kept them on.
+- **Agents may apply is gone.** A line on an agent's key says it now:
+  `forbid applyWorkspace`.
+- **Three settings stay and have no route:** `home_files`, the history budget
+  and the minutes before a copy is put away. They keep the values you set. To
+  change one, do it before you upgrade.
+- **Upgrade when no turn runs.** The upgrade refuses while a turn or a command
+  runs. Old approvals in the record can still be read.
+- **The cost cap, the idle days and the instructions text left Settings.** No
+  cost stops work now: `GET /api/v0/costs` says what it cost. No session is
+  archived by itself: you archive one. What you want an agent to be told is its
+  description, or your folder's `AGENTS.md`. `GET` and `PUT
+  /api/v0/settings/instructions` are gone, and so are `limits` and
+  `archive_idle_days`.
+- **A turn an agent or AgentBus starts stops at 180 minutes,** or at the
+  `timeout_minutes` its request names, up to 240. No setting changes the 180.
+  Your own turns have no limit, as before.
+- **The upgrade prints your own instructions text if you wrote one.** The new
+  release tells it to no turn and has no route that shows it. A turn limit you
+  set above 180 minutes, or turned off, no longer applies either.
+- **A new Direct agent runs in the box,** a wall around your folder: it writes
+  there and nowhere else. Save the agent with `"box": "none"` to run it with no
+  wall, as before. The upgrade does that for each Direct agent you have.
+- **An agent's key decides if it may run with no box.** The line is
+  `{"action": "box", "on": "Box::none"}`. Your root key holds it, and so does
+  every key you did not narrow. Without it, a turn that asks for no box ends
+  failed and names the line. `forbid permissions` takes it away too, unless you
+  add `"except": ["box"]`.
+- **Update your runners.** A turn in the box in your folder itself waits while
+  its machine's runner is of 0.7.3 or older.
+- **AgentBus's own tools now have one plain name everywhere, such as
+  `mcp__agentbus__ask_agent`.** Before, the name had random digits in it, and it
+  changed each time the runner restarted. A session lost its tools' names at each
+  restart, and a prompt, a permission or a script could not name a tool. Nothing
+  random protects the tools: each call is checked with the turn's key, as before.
+  The first turn of a session after the upgrade loads the tools again, and the
+  model reads the session once at the full input price. You have nothing to do,
+  with one exception: if a config of yours has an MCP server named `agentbus`,
+  rename it. That name is AgentBus's own. A turn does not use a server of yours
+  named `agentbus`, and Codex will not start if yours runs a command. A longer
+  name, such as `agentbus_reports`, is yours. Outside the box, OpenCode still
+  follows your own rules for it, because AgentBus allows only its own tools, each
+  by its full name. One case to avoid there: OpenCode joins the server's name and
+  the tool's name with `_`, and writes a dot or a space in them as `_` too. So a
+  server `agentbus_ask` or `agentbus.ask` with a tool `agent` has the same full
+  name as AgentBus's `ask_agent`, and OpenCode cannot tell them apart.
+- **Upgrade your data once.** Let your turns end, or stop them. Stop agentbus.
+  Run `upgrade074`, which comes with this release, with your data folder:
+  `upgrade074 ~/.local/share/agentbus`. Read what it prints, then start again.
+  Until you run it, this release does not start on the folder.
+- **From before 0.7.3, install 0.7.3 first** and run its `upgrade073`. That
+  program is not in this release. The install script leaves an old one where it
+  is.
+- **Your agents run as before.** A Direct agent still runs with no box, and the
+  keys above it are changed to allow it where they did not. A Copy agent's key
+  gets `forbid permissions` and `forbid applyWorkspace`, which its mode did
+  before.
+- **What a Copy agent made keeps what it had.** Its keys and agents move up to
+  the key above. Removing the Copy agent then no longer ends them. If the Copy
+  agent's key had lines of its own, what it made stays there and loses those two
+  things too. The upgrade names each one.
+- **The upgrade says what changes for you:** the settings that stop applying,
+  your instructions text, and what an agent may do now that it could not.
+- **The way back.** The upgrade first copies `jobs.db` beside itself and prints
+  the copy's name. Stop agentbus. Move `jobs.db` out of the folder, and
+  `jobs.db-wal` and `jobs.db-shm` if they are there. Copy the copy to `jobs.db`,
+  and start 0.7.3 here and on every runner. What you did since the upgrade is not in it.
+
+### Added
+
+- **An agent can set a time limit when it asks another.** `ask_agent` and
+  `start_agent` take `timeout_minutes`, from 1 to 240, as the API does. Without
+  it the limit stays 180 minutes. A value out of bounds is refused before
+  anything is made, for `run_command` too.
+- **One read says why a turn's model calls failed.** Each call in
+  `GET /api/v0/turns/{id}/calls` now has its error, and says when the model or
+  the tools changed from the call before. `GET /api/v0/turns/{id}` counts the
+  failed calls by error, in `failed_calls`. Both work for past turns.
+  From this release on, a failed call also has the vendor's error type and
+  request id, and a call says what AgentBus left out of the session's history.
+- **An integration can have its server on the runner's machine.** Its package
+  names an address there, such as `http://127.0.0.1:9010/mcp`. The runner of the
+  turn that asks makes the call. AgentBus decides and records it first, as every
+  call.
+- **No package for such a server comes with this release.** You write your own,
+  for a server you run, and build AgentBus with it:
+  `tools/pack-registry.sh --from <your registry>`.
+- **Adding one asks no machine.** Its tools are listed once a turn runs where the
+  server is. Where nothing answers, a call fails and names the address and the
+  runner.
+- **An API key cannot call one.** Only a turn runs on a machine.
+- **Update your runners too.** The runner protocol is 20. On an older runner such
+  a call fails and says so. All else works as before.
+- **If you write packages:** `http` is for an MCP server on loopback that takes
+  no credential (`auth: none`). Every other address is `https`.
+
+### Fixed
+
+- **Antigravity's own reports on background tasks** no longer read as a message
+  from you.
+- **The total of `GET /api/v0/costs` says it is incomplete** (`cost_complete` is
+  false) when a session lost every reply it had in the range. It read as a
+  complete total before, `$0` when no other session had a call.
+- **A push that breaks half way is recorded as broken.** When a turn's git went
+  away during a push, the record could say that the integration's service
+  answered with something that is not git's. It now always says that the request
+  ended before it was whole.
+- **Codex turns on gpt-5.6-luna** now count toward the total cost.
+- **A command started after a stop is stopped too.** A script that catches the
+  stop can start another command. That command heard nothing until the turn was
+  forced to end, and could use up the whole wait. It is now asked to stop soon
+  after it starts.
+- **A package's link takes no `'`,** as it takes no other quote.
+- **A message sent as a turn ends is taken.** For a moment it could be refused
+  with "a turn is already running in this session".
+- **A Claude Code session with many tools no longer fails its next turn's first
+  calls.** After AgentBus was restarted, or a tool server was removed, the API
+  could refuse every call with "Tool definitions/code execution functions cannot
+  be mixed with other content". Claude Code then went on without tool search, and
+  sometimes on another model.
+  The last call Claude Code then tries was refused too, for an effort setting on
+  an earlier message, and no longer is.
+- **The service log goes on after a rotation that fails.** Before, when
+  `logs/service.log` was full and its new file could not be opened, nothing
+  more was logged until a restart.
+
 ## 0.7.3 (2026-12-25)
 
 [Release notes](https://github.com/StaysUp/agentbus/releases/tag/v0.7.3)
