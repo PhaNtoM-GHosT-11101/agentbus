@@ -49,7 +49,10 @@ func TestALocalCallIsMadeOnce(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer control.Close()
-	r := &Runner{cfg: Config{Queue: control.URL, Logf: t.Logf}}
+	// Each call that was made logs one line, also after it was ended. The test waits
+	// for all of them and never hands out t.Logf: a call may outlive the test.
+	logged := make(chan struct{}, 8)
+	r := &Runner{cfg: Config{Queue: control.URL, Logf: func(string, ...any) { logged <- struct{}{} }}}
 	at := &attempt{r: r, a: queue.Attempt{ID: "t_1", Number: 3}, cancel: make(chan struct{}), stale: make(chan struct{})}
 	runs := localRuns{}
 
@@ -68,6 +71,9 @@ func TestALocalCallIsMadeOnce(t *testing.T) {
 	testwait.Recv(t, "the next held call", held)
 	runs.end()
 	testwait.Recv(t, "the end of the attempt's calls", gone)
+	for range 3 {
+		testwait.Recv(t, "a call's log line", logged)
+	}
 	if n := reads.Load(); n != 3 || len(answers) != 0 {
 		t.Fatalf("%d reads, want 3; %d more answers", n, len(answers))
 	}
